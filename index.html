@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Hyrox Timer" />
+  <meta name="theme-color" content="#0f0f0f" />
+  <title>Hyrox Timer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; background: #0f0f0f; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #fff; overscroll-behavior: none; }
+    .app { max-width: 480px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
+
+    /* TABS */
+    .tabs { display: flex; gap: 8px; padding: 1rem 1.25rem 0; }
+    .tab { flex: 1; height: 42px; border-radius: 12px; border: 1px solid #2a2a2a; background: #1a1a1a; color: #555; font-size: 14px; font-weight: 500; cursor: pointer; }
+    .tab.active { background: #222; color: #fff; border-color: #444; }
+
+    /* SCREENS */
+    .screen { display: none; flex-direction: column; flex: 1; padding: 1.25rem 1.25rem 1.5rem; }
+    .screen.active { display: flex; }
+
+    /* ── HIIT ── */
+    .phase-label { font-size: 12px; font-weight: 500; letter-spacing: 2px; text-transform: uppercase; color: #888; margin-bottom: 0.5rem; margin-top: 0.25rem; text-align: center; }
+    .phase-badge { font-size: 20px; font-weight: 500; padding: 5px 24px; border-radius: 50px; margin-bottom: 1.5rem; align-self: center; }
+    .phase-badge.work { background: #1a3a1a; color: #4caf50; border: 1.5px solid #2e6b2e; }
+    .phase-badge.rest { background: #1a2a3a; color: #5b9bd5; border: 1.5px solid #2a4a6a; }
+    .phase-badge.done { background: #2a2a1a; color: #f0c040; border: 1.5px solid #5a5a20; }
+    .timer-display { font-size: 88px; font-weight: 500; letter-spacing: -2px; color: #fff; line-height: 1; margin-bottom: 0.5rem; font-variant-numeric: tabular-nums; text-align: center; }
+    .round-info { font-size: 19px; color: #888; margin-bottom: 1.5rem; text-align: center; }
+    .round-info span { color: #ccc; font-weight: 500; }
+    .progress-bar-bg { width: 100%; height: 6px; background: #222; border-radius: 3px; margin-bottom: 1.25rem; overflow: hidden; }
+    .progress-bar-fill { height: 100%; width: 100%; border-radius: 3px; }
+    .settings-row { display: flex; gap: 8px; width: 100%; margin-bottom: auto; }
+    .setting-card { flex: 1; background: #1a1a1a; border: 0.5px solid #2a2a2a; border-radius: 14px; padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .setting-label { font-size: 10px; color: #555; text-transform: uppercase; letter-spacing: 1px; }
+    .setting-value { font-size: 20px; font-weight: 500; color: #ddd; }
+    .setting-unit { font-size: 10px; color: #444; }
+    .adj-row { display: flex; align-items: center; gap: 5px; }
+    .adj-btn { width: 28px; height: 28px; border-radius: 8px; border: 1px solid #333; background: #222; color: #aaa; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; user-select: none; }
+    .sound-card { background: #1a1a1a; border: 0.5px solid #2a2a2a; border-radius: 14px; padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; justify-content: center; }
+    .toggle { position: relative; width: 36px; height: 20px; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider { position: absolute; inset: 0; background: #333; border-radius: 24px; cursor: pointer; transition: background 0.2s; }
+    .toggle-slider:before { content: ''; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; background: #888; border-radius: 50%; transition: transform 0.2s, background 0.2s; }
+    .toggle input:checked + .toggle-slider { background: #2e6b2e; }
+    .toggle input:checked + .toggle-slider:before { transform: translateX(16px); background: #4caf50; }
+    .btn-row { display: flex; gap: 10px; width: 100%; margin-top: 1.25rem; }
+    .btn-main { flex: 1; height: 72px; border-radius: 18px; border: none; font-size: 20px; font-weight: 500; cursor: pointer; display: flex; align-items: center; justify-content: center; user-select: none; }
+    .btn-start { background: #4caf50; color: #fff; }
+    .btn-pause { background: #b8860b; color: #fff; }
+    .btn-reset { flex: 0 0 72px; height: 72px; border-radius: 18px; border: 1.5px solid #333; background: #1a1a1a; color: #888; font-size: 13px; font-weight: 500; cursor: pointer; display: flex; align-items: center; justify-content: center; user-select: none; }
+    .wake-indicator { font-size: 10px; color: #2a2a2a; text-align: center; margin-top: 8px; }
+    .wake-indicator.active { color: #2e6b2e; }
+
+    /* ── HYROX ── */
+    .ready-title { font-size: 20px; font-weight: 500; text-align: center; margin-bottom: 0.2rem; margin-top: 0.25rem; }
+    .ready-sub { font-size: 12px; color: #666; text-align: center; margin-bottom: 1rem; }
+    .station-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; margin-bottom: 1rem; }
+    .station-row { display: flex; align-items: center; gap: 8px; background: #1a1a1a; border: 0.5px solid #2a2a2a; border-radius: 10px; padding: 9px 12px; }
+    .station-num { font-size: 11px; color: #444; min-width: 18px; }
+    .station-icon { font-size: 14px; min-width: 20px; text-align: center; }
+    .station-name { font-size: 14px; color: #ccc; flex: 1; }
+    .station-meta { font-size: 11px; color: #555; text-align: right; }
+    .btn-start-race { height: 72px; border-radius: 18px; border: none; background: #4caf50; color: #fff; font-size: 20px; font-weight: 500; cursor: pointer; width: 100%; user-select: none; }
+    .race-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+    .race-total-label { font-size: 10px; color: #555; text-transform: uppercase; letter-spacing: 1px; }
+    .race-total-time { font-size: 22px; font-weight: 500; color: #aaa; font-variant-numeric: tabular-nums; }
+    .current-station-card { background: #1a1a1a; border: 0.5px solid #2a2a2a; border-radius: 18px; padding: 1rem; margin-bottom: 0.75rem; text-align: center; }
+    .cs-label { font-size: 10px; color: #555; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; }
+    .cs-name { font-size: 24px; font-weight: 500; color: #fff; margin-bottom: 0.2rem; }
+    .cs-meta { font-size: 13px; color: #666; margin-bottom: 0.75rem; }
+    .cs-timer { font-size: 64px; font-weight: 500; color: #4caf50; font-variant-numeric: tabular-nums; line-height: 1; }
+    .cs-timer.run { color: #5b9bd5; }
+    .next-station { background: #111; border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; gap: 8px; margin-bottom: 0.75rem; }
+    .next-label { font-size: 10px; color: #444; text-transform: uppercase; letter-spacing: 1px; }
+    .next-name { font-size: 13px; color: #555; }
+    .btn-done { height: 68px; border-radius: 16px; border: none; background: #4caf50; color: #fff; font-size: 18px; font-weight: 500; cursor: pointer; width: 100%; margin-bottom: 0.75rem; user-select: none; }
+    .btn-done.run { background: #1a4a7a; color: #5b9bd5; border: 1.5px solid #2a5a8a; }
+    .splits-panel { flex: 1; overflow-y: auto; }
+    .splits-title { font-size: 10px; color: #444; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+    .split-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 0.5px solid #1a1a1a; }
+    .split-icon { font-size: 12px; min-width: 18px; }
+    .split-name { font-size: 12px; color: #666; flex: 1; }
+    .split-time { font-size: 12px; color: #888; font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+    .split-cum { font-size: 11px; color: #444; font-variant-numeric: tabular-nums; min-width: 50px; text-align: right; }
+    .results-title { font-size: 20px; font-weight: 500; text-align: center; margin-bottom: 0.25rem; margin-top: 0.25rem; }
+    .results-total { font-size: 52px; font-weight: 500; color: #4caf50; text-align: center; font-variant-numeric: tabular-nums; margin: 0.75rem 0 0.25rem; }
+    .results-label { font-size: 12px; color: #555; text-align: center; margin-bottom: 1rem; }
+    .results-table { flex: 1; overflow-y: auto; margin-bottom: 1rem; }
+    .results-header { display: flex; gap: 8px; padding: 5px 0; border-bottom: 0.5px solid #2a2a2a; margin-bottom: 3px; }
+    .results-header span { font-size: 10px; color: #444; text-transform: uppercase; letter-spacing: 1px; }
+    .results-row { display: flex; gap: 8px; padding: 7px 0; border-bottom: 0.5px solid #1a1a1a; align-items: center; }
+    .r-icon { font-size: 12px; min-width: 18px; }
+    .r-name { flex: 1; font-size: 12px; color: #aaa; }
+    .r-split { font-size: 13px; color: #888; min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+    .r-cum { font-size: 12px; color: #555; min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+    .btn-reset-race { height: 64px; border-radius: 18px; border: 1.5px solid #333; background: #1a1a1a; color: #888; font-size: 16px; font-weight: 500; cursor: pointer; width: 100%; user-select: none; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="tabs">
+    <button class="tab active" id="tabHiit" onclick="switchTab('hiit')">Free HIIT</button>
+    <button class="tab" id="tabHyrox" onclick="switchTab('hyrox')">Hyrox Race</button>
+  </div>
+
+  <!-- ── HIIT ── -->
+  <div class="screen active" id="hiitScreen">
+    <p class="phase-label">Current phase</p>
+    <div class="phase-badge work" id="phaseBadge">Work</div>
+    <div class="timer-display" id="timerDisplay">00:45</div>
+    <p class="round-info">Round <span id="currentRound">1</span> of <span id="totalRoundsDisplay">8</span></p>
+    <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressBar" style="background:#4caf50;width:100%;"></div></div>
+    <div class="settings-row">
+      <div class="setting-card">
+        <span class="setting-label">Work</span>
+        <div class="adj-row">
+          <button class="adj-btn" onclick="adjust('work',-5)">−</button>
+          <span class="setting-value" id="workDisplay">45</span>
+          <button class="adj-btn" onclick="adjust('work',5)">+</button>
+        </div>
+        <span class="setting-unit">sec</span>
+      </div>
+      <div class="setting-card">
+        <span class="setting-label">Rest</span>
+        <div class="adj-row">
+          <button class="adj-btn" onclick="adjust('rest',-5)">−</button>
+          <span class="setting-value" id="restDisplay">15</span>
+          <button class="adj-btn" onclick="adjust('rest',5)">+</button>
+        </div>
+        <span class="setting-unit">sec</span>
+      </div>
+      <div class="setting-card">
+        <span class="setting-label">Rounds</span>
+        <div class="adj-row">
+          <button class="adj-btn" onclick="adjust('rounds',-1)">−</button>
+          <span class="setting-value" id="roundsDisplay">8</span>
+          <button class="adj-btn" onclick="adjust('rounds',1)">+</button>
+        </div>
+        <span class="setting-unit">total</span>
+      </div>
+      <div class="sound-card">
+        <span class="setting-label">Sound</span>
+        <label class="toggle">
+          <input type="checkbox" id="soundToggle" checked>
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn-main btn-start" id="startStopBtn" onclick="toggleStartStop()">&#9654; Start</button>
+      <button class="btn-reset" onclick="resetTimer()">Reset</button>
+    </div>
+    <div class="wake-indicator" id="wakeIndicator">Screen lock: auto</div>
+  </div>
+
+  <!-- ── HYROX ── -->
+  <div class="screen" id="hyroxScreen">
+    <div id="readyScreen" style="display:flex;flex-direction:column;flex:1;">
+      <p class="ready-title">Hyrox Race Mode</p>
+      <p class="ready-sub">Open Male · 8 stations · 8 runs</p>
+      <div class="station-list" id="stationList"></div>
+      <button class="btn-start-race" onclick="startRace()">▶ Start Race</button>
+    </div>
+    <div id="raceScreen" style="display:none;flex-direction:column;flex:1;">
+      <div class="race-header">
+        <div><div class="race-total-label">Total time</div><div class="race-total-time" id="totalTimeDisplay">00:00</div></div>
+        <div style="text-align:right;"><div class="race-total-label">Station</div><div class="race-total-time" id="stationProgress">1 / 16</div></div>
+      </div>
+      <div class="current-station-card">
+        <div class="cs-label">Current</div>
+        <div class="cs-name" id="csName">Run 1</div>
+        <div class="cs-meta" id="csMeta">1 km</div>
+        <div class="cs-timer" id="csTimer">00:00</div>
+      </div>
+      <div class="next-station">
+        <span class="next-label">Next</span>
+        <span class="next-name" id="nextName"></span>
+      </div>
+      <button class="btn-done run" id="doneBtn" onclick="completeStation()">Done — next station</button>
+      <div class="splits-panel">
+        <div class="splits-title">Splits</div>
+        <div id="splitsLog"></div>
+      </div>
+    </div>
+    <div id="resultsScreen" style="display:none;flex-direction:column;flex:1;">
+      <p class="results-title">🏁 Race Complete!</p>
+      <div class="results-total" id="finalTime">00:00</div>
+      <p class="results-label">Total race time</p>
+      <div class="results-table">
+        <div class="results-header">
+          <span class="r-icon"></span>
+          <span class="r-name">Station</span>
+          <span class="r-split">Split</span>
+          <span class="r-cum">Total</span>
+        </div>
+        <div id="resultsLog"></div>
+      </div>
+      <button class="btn-reset-race" onclick="resetRace()">Start new race</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ── WAKE LOCK ──
+  let wakeLock = null;
+  async function requestWakeLock() {
+    try {
+      if ('wakeLock' in navigator) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        document.getElementById('wakeIndicator').textContent = 'Screen lock: disabled ●';
+        document.getElementById('wakeIndicator').className = 'wake-indicator active';
+      }
+    } catch(e) {}
+  }
+  async function releaseWakeLock() {
+    try {
+      if (wakeLock) { await wakeLock.release(); wakeLock = null; }
+      document.getElementById('wakeIndicator').textContent = 'Screen lock: auto';
+      document.getElementById('wakeIndicator').className = 'wake-indicator';
+    } catch(e) {}
+  }
+  document.addEventListener('visibilitychange', async () => {
+    if (wakeLock !== null && document.visibilityState === 'visible') requestWakeLock();
+  });
+
+  // ── TABS ──
+  function switchTab(tab) {
+    if (tab === 'hyrox' && isRunning) {
+      clearInterval(hiitInterval); isRunning = false; releaseWakeLock();
+      document.getElementById('startStopBtn').innerHTML = '&#9654; Resume';
+      document.getElementById('startStopBtn').className = 'btn-main btn-start';
+    }
+    document.getElementById('tabHiit').classList.toggle('active', tab === 'hiit');
+    document.getElementById('tabHyrox').classList.toggle('active', tab === 'hyrox');
+    document.getElementById('hiitScreen').classList.toggle('active', tab === 'hiit');
+    document.getElementById('hyroxScreen').classList.toggle('active', tab === 'hyrox');
+  }
+
+  // ── AUDIO ──
+  let audioCtx = null;
+  function getAudio() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); return audioCtx; }
+  function beep(freq, duration, gain) {
+    if (!document.getElementById('soundToggle').checked) return;
+    try {
+      const ctx = getAudio(), osc = ctx.createOscillator(), vol = ctx.createGain();
+      osc.connect(vol); vol.connect(ctx.destination);
+      osc.type = 'sine'; osc.frequency.setValueAtTime(freq, ctx.currentTime);
+      vol.gain.setValueAtTime(gain, ctx.currentTime);
+      vol.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+      osc.start(ctx.currentTime); osc.stop(ctx.currentTime + duration);
+    } catch(e) {}
+  }
+  function playCountdownBeep() { beep(880, 0.12, 0.35); }
+  function playStartBeep() { beep(660, 0.5, 0.5); setTimeout(() => beep(880, 0.4, 0.5), 180); }
+  function playDoneSound() {
+    beep(523,0.2,0.4); setTimeout(()=>beep(659,0.2,0.4),200);
+    setTimeout(()=>beep(784,0.4,0.4),400); setTimeout(()=>beep(1047,0.6,0.4),650);
+  }
+
+  // ── HIIT ──
+  let workTime = 45, restTime = 15, totalRounds = 8;
+  let isRunning = false, isWork = true, currentRound = 1;
+  let timeLeft = workTime, phaseTotal = workTime, hiitInterval = null;
+
+  function fmt(s) { return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); }
+
+  function finishWorkout() {
+    clearInterval(hiitInterval); isRunning = false; releaseWakeLock();
+    document.getElementById('phaseBadge').textContent = 'Done!';
+    document.getElementById('phaseBadge').className = 'phase-badge done';
+    document.getElementById('timerDisplay').textContent = '00:00';
+    document.getElementById('progressBar').style.width = '0%';
+    document.getElementById('startStopBtn').innerHTML = '&#9654; Start';
+    document.getElementById('startStopBtn').className = 'btn-main btn-start';
+    playDoneSound();
+  }
+
+  function updateHiitDisplay() {
+    document.getElementById('timerDisplay').textContent = fmt(timeLeft);
+    document.getElementById('currentRound').textContent = currentRound;
+    document.getElementById('progressBar').style.width = Math.round((timeLeft / phaseTotal) * 100) + '%';
+  }
+
+  function setPhase(work) {
+    isWork = work; phaseTotal = work ? workTime : restTime; timeLeft = phaseTotal;
+    document.getElementById('progressBar').style.background = work ? '#4caf50' : '#5b9bd5';
+    document.getElementById('phaseBadge').textContent = work ? 'Work' : 'Rest';
+    document.getElementById('phaseBadge').className = 'phase-badge ' + (work ? 'work' : 'rest');
+    playStartBeep();
+  }
+
+  function hiitTick() {
+    if (timeLeft > 0) {
+      timeLeft--; updateHiitDisplay();
+      if (timeLeft > 0 && timeLeft <= 3) playCountdownBeep();
+    } else {
+      if (isWork) {
+        if (currentRound >= totalRounds) { finishWorkout(); return; }
+        setPhase(false);
+      } else {
+        currentRound++; setPhase(true);
+      }
+      updateHiitDisplay();
+    }
+  }
+
+  function toggleStartStop() {
+    if (isRunning) {
+      clearInterval(hiitInterval); isRunning = false; releaseWakeLock();
+      document.getElementById('startStopBtn').innerHTML = '&#9654; Resume';
+      document.getElementById('startStopBtn').className = 'btn-main btn-start';
+    } else {
+      isRunning = true; requestWakeLock();
+      document.getElementById('startStopBtn').innerHTML = '&#9646;&#9646; Pause';
+      document.getElementById('startStopBtn').className = 'btn-main btn-pause';
+      playStartBeep(); hiitInterval = setInterval(hiitTick, 1000);
+    }
+  }
+
+  function adjust(type, delta) {
+    if (isRunning) return;
+    if (type === 'work') { workTime = Math.max(5, workTime + delta); document.getElementById('workDisplay').textContent = workTime; }
+    else if (type === 'rest') { restTime = Math.max(5, restTime + delta); document.getElementById('restDisplay').textContent = restTime; }
+    else {
+      totalRounds = Math.max(1, totalRounds + delta);
+      document.getElementById('roundsDisplay').textContent = totalRounds;
+      document.getElementById('totalRoundsDisplay').textContent = totalRounds;
+    }
+    resetTimer();
+  }
+
+  function resetTimer() {
+    clearInterval(hiitInterval); isRunning = false; currentRound = 1; releaseWakeLock();
+    document.getElementById('totalRoundsDisplay').textContent = totalRounds;
+    isWork = true; phaseTotal = workTime; timeLeft = workTime;
+    document.getElementById('progressBar').style.background = '#4caf50';
+    document.getElementById('progressBar').style.width = '100%';
+    document.getElementById('phaseBadge').textContent = 'Work';
+    document.getElementById('phaseBadge').className = 'phase-badge work';
+    document.getElementById('startStopBtn').innerHTML = '&#9654; Start';
+    document.getElementById('startStopBtn').className = 'btn-main btn-start';
+    updateHiitDisplay();
+  }
+  updateHiitDisplay();
+
+  // ── HYROX ──
+  const stations = [
+    {name:'Run 1',            type:'run',     meta:'1 km'},
+    {name:'SkiErg',           type:'station', meta:'1000 m'},
+    {name:'Run 2',            type:'run',     meta:'1 km'},
+    {name:'Sled Push',        type:'station', meta:'50 m · 152 kg'},
+    {name:'Run 3',            type:'run',     meta:'1 km'},
+    {name:'Sled Pull',        type:'station', meta:'50 m · 103 kg'},
+    {name:'Run 4',            type:'run',     meta:'1 km'},
+    {name:'Burpee Broad Jump',type:'station', meta:'80 m'},
+    {name:'Run 5',            type:'run',     meta:'1 km'},
+    {name:'Rowing',           type:'station', meta:'1000 m'},
+    {name:'Run 6',            type:'run',     meta:'1 km'},
+    {name:'Farmers Carry',    type:'station', meta:'200 m · 2×24 kg'},
+    {name:'Run 7',            type:'run',     meta:'1 km'},
+    {name:'Sandbag Lunges',   type:'station', meta:'100 m · 20 kg'},
+    {name:'Run 8',            type:'run',     meta:'1 km'},
+    {name:'Wall Balls',       type:'station', meta:'100 reps · 6 kg'},
+  ];
+
+  let raceIdx = 0, totalSecs = 0, stationSecs = 0, raceInterval = null, splits = [];
+
+  function showHyroxScreen(id) {
+    ['readyScreen','raceScreen','resultsScreen'].forEach(s => {
+      const el = document.getElementById(s);
+      el.style.display = el.id === id ? 'flex' : 'none';
+      el.style.flexDirection = 'column';
+    });
+  }
+
+  function buildReadyList() {
+    const el = document.getElementById('stationList'); el.innerHTML = '';
+    stations.forEach((s, i) => {
+      const row = document.createElement('div'); row.className = 'station-row';
+      row.innerHTML = `<span class="station-num">${i+1}</span><span class="station-icon">${s.type==='run'?'🏃':'💪'}</span><span class="station-name">${s.name}</span><span class="station-meta">${s.meta}</span>`;
+      el.appendChild(row);
+    });
+  }
+
+  function startRace() {
+    raceIdx = 0; totalSecs = 0; stationSecs = 0; splits = [];
+    document.getElementById('splitsLog').innerHTML = '';
+    document.getElementById('totalTimeDisplay').textContent = '00:00';
+    showHyroxScreen('raceScreen'); updateRaceUI(); requestWakeLock();
+    raceInterval = setInterval(() => {
+      totalSecs++; stationSecs++;
+      document.getElementById('totalTimeDisplay').textContent = fmt(totalSecs);
+      document.getElementById('csTimer').textContent = fmt(stationSecs);
+    }, 1000);
+  }
+
+  function updateRaceUI() {
+    const s = stations[raceIdx]; const isRun = s.type === 'run';
+    document.getElementById('csName').textContent = s.name;
+    document.getElementById('csMeta').textContent = s.meta;
+    document.getElementById('csTimer').textContent = fmt(stationSecs);
+    document.getElementById('csTimer').className = 'cs-timer' + (isRun ? ' run' : '');
+    document.getElementById('stationProgress').textContent = (raceIdx+1) + ' / ' + stations.length;
+    const db = document.getElementById('doneBtn');
+    db.className = 'btn-done' + (isRun ? ' run' : '');
+    db.textContent = raceIdx < stations.length - 1 ? 'Done — next station' : 'Finish race!';
+    const next = stations[raceIdx+1];
+    document.getElementById('nextName').textContent = next ? next.name + ' — ' + next.meta : 'Finish line! 🏁';
+  }
+
+  function completeStation() {
+    const s = stations[raceIdx];
+    splits.push({name: s.name, type: s.type, split: stationSecs, cum: totalSecs});
+    const log = document.getElementById('splitsLog');
+    const row = document.createElement('div'); row.className = 'split-row';
+    row.innerHTML = `<span class="split-icon">${s.type==='run'?'🏃':'💪'}</span><span class="split-name">${s.name}</span><span class="split-time">${fmt(stationSecs)}</span><span class="split-cum">${fmt(totalSecs)}</span>`;
+    log.insertBefore(row, log.firstChild);
+    stationSecs = 0;
+    if (raceIdx >= stations.length - 1) { clearInterval(raceInterval); releaseWakeLock(); showResults(); return; }
+    raceIdx++; updateRaceUI();
+  }
+
+  function showResults() {
+    document.getElementById('finalTime').textContent = fmt(totalSecs);
+    const log = document.getElementById('resultsLog'); log.innerHTML = '';
+    splits.forEach(s => {
+      const row = document.createElement('div'); row.className = 'results-row';
+      row.innerHTML = `<span class="r-icon">${s.type==='run'?'🏃':'💪'}</span><span class="r-name">${s.name}</span><span class="r-split">${fmt(s.split)}</span><span class="r-cum">${fmt(s.cum)}</span>`;
+      log.appendChild(row);
+    });
+    showHyroxScreen('resultsScreen');
+  }
+
+  function resetRace() {
+    clearInterval(raceInterval); raceInterval = null;
+    raceIdx = 0; totalSecs = 0; stationSecs = 0; splits = [];
+    releaseWakeLock(); showHyroxScreen('readyScreen');
+  }
+
+  buildReadyList();
+  showHyroxScreen('readyScreen');
+</script>
+</body>
+</html>
